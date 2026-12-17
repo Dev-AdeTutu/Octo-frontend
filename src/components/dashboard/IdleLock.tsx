@@ -18,13 +18,15 @@ export function IdleLock({ onLogout }: { onLogout: () => void }) {
   // The hook coordinates activity across tabs (shared last-activity record),
   // so every tab enters the warning state together and `reset` broadcasts a
   // "stay signed in" to all of them.
-  const { state: idleState, remainingSeconds, reset } = useIdleTimer({
+  const { state: idleState, remainingMs, reset } = useIdleTimer({
     timeoutMs: IDLE_TIMEOUT_MS,
     warnBeforeMs: WARN_BEFORE_MS,
+    onWarn: () => {},
     onIdle: onLogout,
   });
 
   const isWarning = idleState === "warning";
+  const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
 
   // Move focus to the "Stay signed in" button when the warning appears so
   // keyboard and screen-reader users can reach it.

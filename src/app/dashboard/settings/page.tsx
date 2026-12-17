@@ -12,8 +12,11 @@ import {
 } from "@/lib/auth";
 import {
   errorMessage,
+  listSessions,
+  revokeSession,
+  revokeOtherSessions,
+  type Session,
 } from "@/lib/api";
-import { listSessions, revokeSession, revokeOtherSessions, type Session } from "@/lib/sessions";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { PageSpinner } from "@/components/OctoSpinner";
 import { ChangePasswordForm } from "@/components/settings/ChangePasswordForm";
@@ -192,11 +195,11 @@ export default function SettingsPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-foreground">
-                    {s.device ?? "Unknown device"}
+                    {s.userAgent ?? "Unknown device"}
                     {s.current && <span className="ml-2 text-xs text-muted">(this device)</span>}
                   </p>
                   <p className="mt-0.5 text-xs text-muted">
-                    Last seen {new Date(s.last_seen).toLocaleString()}
+                    Last seen {new Date(s.lastUsedAt).toLocaleString()}
                   </p>
                 </div>
                 <button
