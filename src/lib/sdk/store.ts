@@ -23,11 +23,16 @@ function notifyStorageFailure() {
   );
 }
 
+/** Where a cached backup came from: the server, or a file the user imported. */
+export type BackupSource = "server" | "import";
+
 /** A cached copy of the server's encrypted backup, stamped with its content version. */
 export interface CachedBackup {
   backup: EncryptedBackup;
   /** The `encrypted_backup` string this copy was taken from; empty when unknown. */
   version: string;
+  /** Provenance of this copy; imported backups exist nowhere else. */
+  source: BackupSource;
 }
 
 /**
@@ -50,10 +55,11 @@ export function saveLocalBackup(
   walletId: string,
   backup: EncryptedBackup,
   version: string = serializeBackup(backup),
+  source: BackupSource = "server",
 ): boolean {
   if (typeof window === "undefined") return false;
   try {
-    localStorage.setItem(PREFIX + walletId, JSON.stringify({ backup, version }));
+    localStorage.setItem(PREFIX + walletId, JSON.stringify({ backup, version, source }));
     return true;
   } catch {
     notifyStorageFailure();
@@ -66,17 +72,19 @@ export function loadLocalBackup(walletId: string): CachedBackup | null {
   try {
     const raw = localStorage.getItem(PREFIX + walletId);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { backup?: unknown; version?: unknown };
+    const parsed = JSON.parse(raw) as { backup?: unknown; version?: unknown; source?: unknown };
     if (!parsed || typeof parsed.backup !== "object") return null;
     return {
       backup: parseBackup(JSON.stringify(parsed.backup)),
       version: typeof parsed.version === "string" ? parsed.version : "",
+      source: parsed.source === "import" ? "import" : "server",
     };
   } catch {
     return null;
   }
 }
 
+/** Removes every cached backup, including local-only imported copies. */
 export function clearLocalBackups() {
   if (typeof window === "undefined") return;
   try {
@@ -88,6 +96,45 @@ export function clearLocalBackups() {
     for (const key of keys) localStorage.removeItem(key);
   } catch {
     notifyStorageFailure();
+  }
+}
+
+/**
+ * Removes only server-derived cached backups. Imported backups are local-only and are kept so
+ * the user does not lose the only copy in the browser.
+ */
+export function clearServerLocalBackups() {
+  if (typeof window === "undefined") return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key !== null && key.startsWith(PREFIX)) keys.push(key);
+    }
+    for (const key of keys) {
+      const walletId = key.slice(PREFIX.length);
+      if (loadLocalBackup(walletId)?.source !== "import") localStorage.removeItem(key);
+    }
+  } catch {
+    notifyStorageFailure();
+  }
+}
+
+/** Returns the ids of wallets whose cached backup exists only locally (imported from a file). */
+export function listLocalOnlyBackupWalletIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const ids: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key !== null && key.startsWith(PREFIX)) {
+        const walletId = key.slice(PREFIX.length);
+        if (loadLocalBackup(walletId)?.source === "import") ids.push(walletId);
+      }
+    }
+    return ids;
+  } catch {
+    return [];
   }
 }
 

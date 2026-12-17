@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { signup, login, verifyEmail, resendOtp, needsVerification, needsTwoFactor, saveToken, verify2fa } from "@/lib/auth";
+import { signup, login, verifyEmail, resendOtp, saveToken, verify2fa } from "@/lib/auth";
 import { errorMessage } from "@/lib/api";
 import { safeNextPath } from "@/lib/safeNext";
 import { assessPassword, preloadPasswordEstimator, PasswordStrengthMeter, MIN_PASSWORD_SCORE, type PasswordAssessment } from "@/lib/passwordStrength";
@@ -13,17 +13,20 @@ import { OtpInput } from "./OtpInput";
 /** Tick the cooldown down once a second while `deadline > 0`; clears on unmount. */
 function useCooldown(): [number, (seconds: number) => void] {
   const [deadline, setDeadline] = useState(0);
-  const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  const [remaining, setRemaining] = useState(0);
   useEffect(() => {
     if (deadline <= 0) return;
     const id = setInterval(() => {
-      if (Date.now() >= deadline) clearInterval(id);
-      // Force a re-render so `remaining` recomputes.
-      setDeadline((d) => d);
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(next);
+      if (next <= 0) clearInterval(id);
     }, 500);
     return () => clearInterval(id);
   }, [deadline]);
-  const start = (seconds: number) => setDeadline(Date.now() + seconds * 1000);
+  const start = (seconds: number) => {
+    setDeadline(Date.now() + seconds * 1000);
+    setRemaining(Math.max(0, Math.ceil(seconds)));
+  };
   return [remaining, start];
 }
 
@@ -115,11 +118,11 @@ export function AuthForm({
     setLoading(true);
     try {
       const result = isSignup ? await signup(normalizedEmail, password) : await login(normalizedEmail, password);
-      if (needsTwoFactor(result)) {
+      if ("two_factor_required" in result) {
         setChallengeId(result.challenge_id);
         setCode("");
         setStep("twofactor");
-      } else if (needsVerification(result)) {
+      } else if ("email_verification_required" in result) {
         setUserId(result.user_id);
         setStep("verify");
         startResendCooldown(RESEND_COOLDOWN_SECS);

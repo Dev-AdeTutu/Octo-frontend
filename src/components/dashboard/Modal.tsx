@@ -32,10 +32,12 @@ export function Modal({
   title,
   onClose,
   children,
+  dismissOnBackdrop = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  dismissOnBackdrop?: boolean;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -70,7 +72,7 @@ export function Modal({
     >
       <div
         className="absolute inset-0 bg-scrim backdrop-blur-sm"
-        onClick={onClose}
+        onClick={dismissOnBackdrop ? onClose : undefined}
       />
       <div
         ref={panelRef}
@@ -174,7 +176,11 @@ export function CopyField({
       </div>
 
       {showQr && (
-        <Modal title="Scan to pay" onClose={() => setShowQr(false)}>
+        <Modal
+          title="Scan to pay"
+          onClose={() => setShowQr(false)}
+          dismissOnBackdrop
+        >
           <div className="flex flex-col items-center gap-4">
             {/* Stays white in both themes — QR codes need a light quiet zone to scan reliably. */}
             <div className="rounded-xl bg-white p-4">

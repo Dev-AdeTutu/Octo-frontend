@@ -191,6 +191,11 @@ export function useAuth(): AuthSession {
   return session;
 }
 
+/**
+ * Only a 401 means the session token is expired. A 403 (WAF, unverified account,
+ * rate limiter) is treated as a retryable error so we never sign the user out and
+ * wipe locally cached encrypted wallet backups on a transient edge response.
+ */
 export function isAuthenticationFailure(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 401 || err.status === 403);
+  return err instanceof ApiError && err.status === 401;
 }

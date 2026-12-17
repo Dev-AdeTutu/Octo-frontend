@@ -117,7 +117,6 @@ export function usePaymentStatusPolling(
   const delayRef = useRef(baseDelayMs);
   const cancelledRef = useRef(false);
   const inFlightRef = useRef(false);
-  const refreshRef = useRef<() => void>(() => {});
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -194,15 +193,11 @@ export function usePaymentStatusPolling(
     }
   }, [slug, intentId, baseDelayMs, maxDelayMs, clearTimer]);
 
-  refreshRef.current = () => {
+  const refresh = useCallback(() => {
     clearTimer();
     delayRef.current = baseDelayMs;
     void poll();
-  };
-
-  const refresh = useCallback(() => {
-    refreshRef.current();
-  }, []);
+  }, [clearTimer, poll, baseDelayMs]);
 
   // Main polling lifecycle.
   useEffect(() => {
@@ -229,10 +224,7 @@ export function usePaymentStatusPolling(
       cancelledRef.current = true;
       clearTimer();
     };
-    // Intentionally exclude `status` so reaching a terminal status does not
-    // tear down and restart the effect; the poll loop handles termination.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, intentId, paused, poll, clearTimer, baseDelayMs]);
+  }, [slug, intentId, paused, poll, clearTimer, baseDelayMs, status]);
 
   // Visibility handling: pause when hidden, resume immediately when visible.
   useEffect(() => {

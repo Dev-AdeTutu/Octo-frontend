@@ -30,9 +30,9 @@ jobs:
       # pnpm before setup-node, so setup-node's pnpm cache resolver can find the binary.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       # --frozen-lockfile fails the build on lockfile drift rather than silently resolving a
@@ -42,6 +42,10 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      # Fails when public/.well-known/security.txt is within 60 days of its Expires date.
+      - name: Check security.txt expiry
+        run: node scripts/check-security-txt-expiry.mjs
 
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
@@ -67,4 +71,5 @@ jobs:
       - name: Build
         env:
           NEXT_PUBLIC_OCTO_API_URL: https://example.invalid
+          NEXT_PUBLIC_STELLAR_NETWORK: testnet
         run: pnpm build

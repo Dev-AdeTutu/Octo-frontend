@@ -513,3 +513,59 @@ describe('proxy CSP connect-src hosts', () => {
     expect(connectSrc).toContain('cloudinary.com');
   });
 });
+
+describe('proxy cache-control policy', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.CSP_REPORT_ENDPOINT;
+    delete process.env.CSP_REPORT_URI;
+    delete process.env.CSP_REPORT_TO;
+    delete process.env.NEXT_PUBLIC_CSP_REPORT_URI;
+    delete process.env.VERCEL_ENV;
+    delete (process.env as Record<string, string | undefined>).NODE_ENV;
+  });
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  const STRICT_ROUTES = [
+    { name: 'auth login', url: 'https://octo.example.com/login' },
+    { name: 'auth signup', url: 'https://octo.example.com/signup' },
+    {
+      name: 'auth forgot-password',
+      url: 'https://octo.example.com/forgot-password',
+    },
+    {
+      name: 'dashboard',
+      url: 'https://octo.example.com/dashboard/wallets/1',
+    },
+    { name: 'checkout', url: 'https://octo.example.com/pay/abc' },
+  ];
+
+  const NON_STRICT_ROUTES = [
+    { name: 'marketing home', url: 'https://octo.example.com/' },
+    { name: 'docs', url: 'https://octo.example.com/docs/api/reads' },
+    { name: 'privacy', url: 'https://octo.example.com/privacy' },
+    { name: 'terms', url: 'https://octo.example.com/terms' },
+  ];
+
+  for (const route of STRICT_ROUTES) {
+    it(`sets Cache-Control: no-store on ${route.name}`, async () => {
+      const res = await proxy(makeRequest(route.url));
+
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    });
+  }
+
+  for (const route of NON_STRICT_ROUTES) {
+    it(`does not set Cache-Control: no-store on ${route.name}`, async () => {
+      const res = await proxy(makeRequest(route.url));
+      const cacheControl = res.headers.get('cache-control');
+
+      expect(cacheControl).not.toBe('no-store');
+      expect(cacheControl ?? '').not.toContain('no-store');
+    });
+  }
+});

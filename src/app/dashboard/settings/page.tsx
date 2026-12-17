@@ -12,12 +12,14 @@ import {
 } from "@/lib/auth";
 import {
   errorMessage,
+  listSessions,
+  revokeSession,
+  revokeOtherSessions,
+  type Session,
 } from "@/lib/api";
-import { listSessions, revokeSession, revokeOtherSessions, type Session } from "@/lib/sessions";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { PageSpinner } from "@/components/OctoSpinner";
 import { ChangePasswordForm } from "@/components/settings/ChangePasswordForm";
-import { TwoFactorForm } from "@/components/settings/TwoFactorForm";
 
 export const dynamic = "force-dynamic";
 
@@ -32,15 +34,8 @@ export default function SettingsPage() {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean>(false);
-  // Sync with the user object on initial load; onStatusChange keeps it up-to-date after that.
-  useEffect(() => {
-    setTwoFactorEnabled(user?.two_factor_enabled ?? false);
-  }, [user]);
 
-
-
-// Load sessions once a token is available; failures surface inline rather than blocking the page.
+  // Load sessions once a token is available; failures surface inline rather than blocking the page.
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -192,11 +187,11 @@ export default function SettingsPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-foreground">
-                    {s.device ?? "Unknown device"}
+                    {s.userAgent ?? "Unknown device"}
                     {s.current && <span className="ml-2 text-xs text-muted">(this device)</span>}
                   </p>
                   <p className="mt-0.5 text-xs text-muted">
-                    Last seen {new Date(s.last_seen).toLocaleString()}
+                    Last seen {new Date(s.lastUsedAt).toLocaleString()}
                   </p>
                 </div>
                 <button
@@ -221,13 +216,6 @@ export default function SettingsPage() {
         </div>
       )}
       {token && <ChangePasswordForm token={token} />}
-      {token && (
-        <TwoFactorForm
-          token={token}
-          twoFactorEnabled={twoFactorEnabled}
-          onStatusChange={setTwoFactorEnabled}
-        />
-      )}
     </DashboardShell>
   );
 }

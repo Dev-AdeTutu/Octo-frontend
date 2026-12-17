@@ -381,7 +381,7 @@ export function WithdrawModal({
   // Result
   if (state.step === "result" && state.result) {
     return (
-      <Modal title="Withdrawal" onClose={onDone}>
+      <Modal title="Withdrawal" onClose={onDone} dismissOnBackdrop={false}>
         <WithdrawResult result={state.result} onDone={onDone} />
       </Modal>
     );
@@ -390,7 +390,7 @@ export function WithdrawModal({
   // OTP
   if (state.step === "otp") {
     return (
-      <Modal title="Verify withdrawal" onClose={onClose}>
+      <Modal title="Verify withdrawal" onClose={onClose} dismissOnBackdrop={false}>
         <WithdrawOtpStep
           signedTxDetails={state.signedTxDetails}
           amount={state.amount}
@@ -418,7 +418,7 @@ export function WithdrawModal({
   // Review
   if (state.step === "review") {
     return (
-      <Modal title="Review withdrawal" onClose={onClose}>
+      <Modal title="Review withdrawal" onClose={onClose} dismissOnBackdrop={false}>
         <WithdrawReview
           destination={state.destination}
           selected={selected}
@@ -450,7 +450,7 @@ export function WithdrawModal({
   void nativeBalanceStroops; // kept for future "insufficient balance" warning
 
   return (
-    <Modal title="Withdraw" onClose={onClose}>
+    <Modal title="Withdraw" onClose={onClose} dismissOnBackdrop={false}>
       <p className="text-sm text-muted">
         Send {selected.code} from this master wallet. Available:{" "}
         <span className="text-foreground">
