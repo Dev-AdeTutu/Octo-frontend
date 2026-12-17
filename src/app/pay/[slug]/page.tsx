@@ -199,6 +199,7 @@ export default function PayPage({
   const [returnUrl, setReturnUrl] = useState<string | null>(null);
   // Field-level validation flags driving aria-invalid on the checkout inputs.
   const [nameInvalid, setNameInvalid] = useState(false);
+  const [emailInvalid, setEmailInvalid] = useState(false);
   // Normalized flexible amount, computed once per render so the header and pay step agree.
   const parsed = parseAmount(amount);
   // Hash of the last signed Freighter transaction, so the payer can look it up themselves.
