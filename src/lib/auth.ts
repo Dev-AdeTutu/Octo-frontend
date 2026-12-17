@@ -3,7 +3,7 @@
 "use client";
 
 import { apiFetch } from "./api";
-import { clearLocalBackups } from "./sdk/store";
+import { clearServerLocalBackups } from "./sdk/store";
 
 const TOKEN_KEY = "octo_token";
 
@@ -144,7 +144,11 @@ export function clearToken() {
 }
 
 /**
- * Single sign-out helper: clears all local key backups then removes the session token.
+ * Single sign-out helper: clears server-derived local key backups then removes the session token.
+ * Backups imported from a file (source === "import") are local-only and exist nowhere else, so
+ * they are intentionally preserved across sign-out (and the idle auto-lock path that shares this
+ * helper). Callers that want to prompt before deleting them can read the local-only ids via the
+ * store helper and offer a re-download first.
  * Removing TOKEN_KEY fires a storage event that other tabs use to sign out in lock-step.
  * Always call this instead of clearToken() directly.
  *
@@ -154,7 +158,7 @@ export function clearToken() {
 export function signOut() {
   if (typeof window === "undefined") return;
   try {
-    clearLocalBackups();
+    clearServerLocalBackups();
   } finally {
     clearToken();
   }

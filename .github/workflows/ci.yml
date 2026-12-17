@@ -43,6 +43,10 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # Fails when public/.well-known/security.txt is within 60 days of its Expires date.
+      - name: Check security.txt expiry
+        run: node scripts/check-security-txt-expiry.mjs
+
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
 

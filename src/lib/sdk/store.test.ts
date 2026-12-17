@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearLocalBackups, loadLocalBackup, saveLocalBackup, versionOf, markPhraseUnconfirmed, markPhraseConfirmed, isPhraseUnconfirmed, listUnconfirmedPhraseWalletIds } from "./store";
+import { clearLocalBackups, clearServerLocalBackups, loadLocalBackup, saveLocalBackup, versionOf, markPhraseUnconfirmed, markPhraseConfirmed, isPhraseUnconfirmed, listUnconfirmedPhraseWalletIds } from "./store";
+import { signOut } from "./auth";
 
 const backup = {
   v: 1 as const,
@@ -36,6 +37,43 @@ describe("wallet backup storage", () => {
     expect(localStorage.getItem("octo_wallet_backup_wallet-1")).toBeNull();
     expect(localStorage.getItem("octo_wallet_backup_wallet-2")).toBeNull();
     expect(localStorage.getItem("unrelated")).toBe("keep");
+  });
+
+  it("persists backup provenance, defaulting to server", () => {
+    expect(saveLocalBackup("wallet-default", backup, "v1")).toBe(true);
+    expect(saveLocalBackup("wallet-import", backup, "v2", "import")).toBe(true);
+
+    const defaultEntry = loadLocalBackup("wallet-default");
+    expect(defaultEntry?.source).toBe("server");
+    expect(defaultEntry?.version).toBe("v1");
+
+    const importEntry = loadLocalBackup("wallet-import");
+    expect(importEntry?.source).toBe("import");
+    expect(importEntry?.version).toBe("v2");
+  });
+
+  it("clears only server-derived backups and keeps imported ones", () => {
+    expect(saveLocalBackup("wallet-server", backup, "v1")).toBe(true);
+    expect(saveLocalBackup("wallet-import", backup, "v2", "import")).toBe(true);
+
+    clearServerLocalBackups();
+
+    expect(localStorage.getItem("octo_wallet_backup_wallet-server")).toBeNull();
+    expect(localStorage.getItem("octo_wallet_backup_wallet-import")).not.toBeNull();
+    expect(loadLocalBackup("wallet-import")?.source).toBe("import");
+  });
+
+  it("keeps imported backups across sign-out", () => {
+    localStorage.setItem("octo_token", "token");
+    expect(saveLocalBackup("wallet-import", backup, "v1", "import")).toBe(true);
+    expect(saveLocalBackup("wallet-server", backup, "v2")).toBe(true);
+
+    signOut();
+
+    expect(localStorage.getItem("octo_token")).toBeNull();
+    expect(localStorage.getItem("octo_wallet_backup_wallet-import")).not.toBeNull();
+    expect(loadLocalBackup("wallet-import")?.source).toBe("import");
+    expect(localStorage.getItem("octo_wallet_backup_wallet-server")).toBeNull();
   });
 });
 

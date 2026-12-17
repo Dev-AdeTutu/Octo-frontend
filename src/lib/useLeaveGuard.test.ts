@@ -97,7 +97,7 @@ describe("useLeaveGuard sentinel cleanup", () => {
     history.pushState({ ...history.state, [SENTINEL]: true }, "", "/");
 
     // Simulate popstate interception: re-push sentinel and register a go(-1) pending action.
-    let pendingAction: (() => void) | null = null;
+    let pendingAction: (() => void) | undefined;
     function onPopState() {
       history.pushState({ ...history.state, [SENTINEL]: true }, "", "/");
       pendingAction = () => { history.go(-1); confirmedLeave = true; };
@@ -110,7 +110,9 @@ describe("useLeaveGuard sentinel cleanup", () => {
     expect(confirmedLeave).toBe(false);
 
     // User confirms leave.
-    pendingAction?.();
+    const confirm = pendingAction;
+    expect(confirm).toBeTypeOf("function");
+    confirm?.();
     expect(confirmedLeave).toBe(true);
   });
 
