@@ -40,9 +40,6 @@ const REDIRECT_DELAY_MS = 2_000;
 /** Slower status cadence while the payer is back on the form step. */
 const FORM_POLL_MS = 8_000;
 
-/** Relay timeout for a Freighter submit; relaying to Horizon and waiting for inclusion is slow. */
-const SUBMIT_TIMEOUT_MS = 60_000;
-
 /** Keep the loading spinner up for at least this long so it doesn't just flash on fast loads. */
 const MIN_LOADING_MS = 700;
 
@@ -613,9 +610,7 @@ export default function PayPage({
       signedTxHashRef.current = hash;
       setSignedTxHash(hash);
 
-      const result = await submitPublicPayment(slug, signed.signedTxXdr, intent.payment_id, {
-        timeoutMs: SUBMIT_TIMEOUT_MS,
-      });
+      const result = await submitPublicPayment(slug, signed.signedTxXdr, intent.payment_id);
       if (result.status === "confirmed") {
         markConfirmed(intent.payment_id, result.stellar_tx_hash ?? null, safeStroops(intent.amount_usdc_stroops));
         return;
@@ -687,7 +682,7 @@ export default function PayPage({
                   ? `$${formatStroops(link.amount_usdc_stroops, 2)}`
                   : step !== "form" && intent
                     ? `$${formatStroops(intent.amount_usdc_stroops, 2)}`
-                    : parsed.stroops !== null
+                    : parsed.ok
                     ? `$${formatStroops(parsed.stroops, 2)}`
                     : "$—"}
               </p>
