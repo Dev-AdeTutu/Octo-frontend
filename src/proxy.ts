@@ -196,6 +196,11 @@ export function proxy(request: NextRequest) {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()",
   );
+  // Credential/session/payment pages must not be stored by shared caches or the back/forward
+  // cache (e.g. on a shared computer). Static docs/landing routes keep their default caching.
+  if (isStrictRoute) {
+    response.headers.set("Cache-Control", "no-store");
+  }
   // HSTS is environment-specific (see SECURITY.md): only production commits to
   // `includeSubDomains; preload` for two years. Preview and staging hosts are ephemeral, so they
   // get a short max-age with no subdomain/preload pinning. Development sends no HSTS at all.

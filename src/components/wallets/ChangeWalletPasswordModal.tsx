@@ -127,7 +127,7 @@ export function ChangeWalletPasswordModal({
 
   if (done) {
     return (
-      <Modal title="Password changed" onClose={onDone}>
+      <Modal title="Password changed" onClose={onDone} dismissOnBackdrop={false}>
         <div className="text-center">
           <p className="text-3xl text-burgundy-bright">✓</p>
           <p className="mt-2 font-medium text-foreground">Password updated</p>
@@ -147,7 +147,7 @@ export function ChangeWalletPasswordModal({
   }
 
   return (
-    <Modal title="Change wallet password" onClose={onClose}>
+    <Modal title="Change wallet password" onClose={onClose} dismissOnBackdrop={false}>
       <p className="text-sm text-muted">
         Decrypt your wallet with the current password, then choose a new one. The new backup is
         uploaded before your local copy is updated — if the upload fails, the old password still

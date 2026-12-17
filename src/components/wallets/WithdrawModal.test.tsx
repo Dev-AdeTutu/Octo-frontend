@@ -38,7 +38,7 @@ const signingInfo = {
   subentry_count: 1,
 };
 
-function renderModal() {
+function renderModal(onClose = vi.fn()) {
   const user = userEvent.setup();
   render(
     <WithdrawModal
@@ -46,7 +46,7 @@ function renderModal() {
       walletId="w1"
       walletAddress={wallet.publicKey()}
       balances={balances}
-      onClose={vi.fn()}
+      onClose={onClose}
       onDone={vi.fn()}
     />,
   );
@@ -164,5 +164,29 @@ describe("WithdrawModal", () => {
       await screen.findByRole("alert");
     }
     await waitFor(() => expect(screen.getByLabelText("Wallet password (to sign)")).toHaveValue(""));
+  });
+
+  it("ignores backdrop clicks so typed input is not discarded", async () => {
+    const onClose = vi.fn();
+    const user = renderModal(onClose);
+    await user.type(screen.getByLabelText("Destination address"), recipient);
+    await user.type(screen.getByLabelText(/^Amount/), "5");
+
+    const scrim = document.querySelector("[data-modal-scrim]") ?? document.body.firstElementChild;
+    expect(scrim).not.toBeNull();
+    await user.click(scrim as Element);
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Destination address")).toHaveValue(recipient);
+  });
+
+  it("still closes on Escape and via the close button", async () => {
+    const onClose = vi.fn();
+    const user = renderModal(onClose);
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: /close/i }));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

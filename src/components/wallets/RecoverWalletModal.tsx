@@ -145,7 +145,7 @@ export function RecoverWalletModal({
 
   if (step === "password") {
     return (
-      <Modal title="Set a new password" onClose={onClose}>
+      <Modal title="Set a new password" onClose={onClose} dismissOnBackdrop={false}>
         <p className="text-sm text-muted">
           Choose a strong password to encrypt this wallet. You will need it every time you sign
           a transaction on this device.
@@ -218,7 +218,7 @@ export function RecoverWalletModal({
   }
 
   return (
-    <Modal title="Recover wallet" onClose={onClose}>
+    <Modal title="Recover wallet" onClose={onClose} dismissOnBackdrop={false}>
       <p className="text-sm text-muted">
         Enter the 12 words of your recovery phrase exactly as they were shown to you. The phrase
         never leaves this device — it is only used to re-create your key locally.
