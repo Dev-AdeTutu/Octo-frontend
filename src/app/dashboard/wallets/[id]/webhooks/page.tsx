@@ -9,7 +9,7 @@ import { errorMessage } from '@/lib/api';
 import { PageSpinner } from '@/components/OctoSpinner';
 import { CopyButton } from '@/components/CopyButton';
 import { WalletPageShell } from '@/components/dashboard/WalletPageShell';
-import { ConfirmModal } from '@/components/dashboard/Modal';
+import { Modal, ConfirmModal } from '@/components/dashboard/Modal';
 import { ActionButton, Empty, ErrorState, Panel, Stat } from '@/components/dashboard/WalletUI';
 import {
   listWebhooks,
@@ -93,6 +93,10 @@ export default function WalletWebhooksPage() {
 
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [rotateError, setRotateError] = useState<string | null>(null);
+  const [confirmingRotate, setConfirmingRotate] = useState<WebhookEndpoint | null>(null);
+  const [rotatedSecret, setRotatedSecret] = useState<{ url: string; secret: string } | null>(
+    null,
+  );
 
   const [pendingDelete, setPendingDelete] = useState<WebhookEndpoint | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -168,7 +172,8 @@ export default function WalletWebhooksPage() {
       setNewSecret(null);
       try {
         const rotated = await rotateWebhookSecret(token, walletId, endpoint.id);
-        setNewSecret(rotated.secret);
+        setConfirmingRotate(null);
+        setRotatedSecret({ url: endpoint.url, secret: rotated.secret });
       } catch (err) {
         setRotateError(errorMessage(err, 'Failed to rotate secret'));
       } finally {
@@ -267,11 +272,6 @@ export default function WalletWebhooksPage() {
           </form>
         </Panel>
 
-        {rotateError && (
-          <p className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">
-            {rotateError}
-          </p>
-        )}
         {deleteError && (
           <p className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">
             {deleteError}
@@ -316,9 +316,11 @@ export default function WalletWebhooksPage() {
                       </div>
                       <div className="flex shrink-0 gap-2">
                         <ActionButton
-                          label={rotatingId === endpoint.id ? 'Rotating…' : 'Rotate secret'}
-                          onClick={() => void handleRotate(endpoint)}
-                          loading={rotatingId === endpoint.id}
+                          label="Rotate secret"
+                          onClick={() => {
+                            setRotateError(null);
+                            setConfirmingRotate(endpoint);
+                          }}
                           disabled={rotatingId === endpoint.id}
                         />
                         <button
@@ -382,6 +384,76 @@ export default function WalletWebhooksPage() {
           </Panel>
         )}
       </div>
+
+      {confirmingRotate && (
+        <Modal
+          title="Rotate signing secret?"
+          onClose={() => {
+            if (!rotatingId) setConfirmingRotate(null);
+          }}
+        >
+          <div className="space-y-2 text-sm text-muted">
+            <p>
+              The current signing secret for{' '}
+              <strong className="break-all font-mono text-foreground">
+                {confirmingRotate.url}
+              </strong>{' '}
+              stops working <strong className="text-foreground">immediately</strong>.
+            </p>
+            <p>
+              Your receiver will reject deliveries until you deploy the new secret, and the new
+              secret is shown only once.
+            </p>
+          </div>
+          {rotateError && (
+            <p className="mt-4 rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">
+              {rotateError}
+            </p>
+          )}
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setConfirmingRotate(null)}
+              disabled={rotatingId !== null}
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-surface-sunken disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRotate(confirmingRotate)}
+              disabled={rotatingId !== null}
+              className="rounded-lg border border-danger-border bg-danger-bg px-4 py-2 text-sm font-medium text-danger transition-colors hover:border-danger disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {rotatingId === confirmingRotate.id ? 'Rotating…' : 'Rotate secret'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {rotatedSecret && (
+        <Modal title="New signing secret" onClose={() => setRotatedSecret(null)}>
+          <p className="mb-3 text-sm text-muted">
+            The previous secret for{' '}
+            <strong className="break-all font-mono text-foreground">{rotatedSecret.url}</strong>{' '}
+            stopped working immediately. Copy the new one and update your receiver before
+            closing.
+          </p>
+          <SecretReveal
+            secret={rotatedSecret.secret}
+            onDismiss={() => setRotatedSecret(null)}
+          />
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setRotatedSecret(null)}
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-surface-sunken"
+            >
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {pendingDelete && (
         <ConfirmModal
