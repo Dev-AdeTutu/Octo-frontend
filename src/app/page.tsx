@@ -17,7 +17,7 @@ export default function Home() {
       {/* All content sits above the canvas. */}
       <div className="relative z-10 flex min-h-full flex-1 flex-col">
         <Navbar />
-        <main className="flex-1">
+        <main id="main-content" tabIndex={-1} className="flex-1">
           <Hero />
           <Parallax speed={60}>
             <Features />

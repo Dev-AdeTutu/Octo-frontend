@@ -88,7 +88,7 @@ export function DashboardShell({
             </div>
           </header>
 
-          <main className="flex-1 px-4 py-8 sm:px-8">
+          <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-8 sm:px-8">
             <div className="mx-auto w-full max-w-6xl">
               <Parallax speed={28}>{children}</Parallax>
             </div>
