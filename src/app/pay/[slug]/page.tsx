@@ -21,7 +21,7 @@ import type { Stroops } from "@/lib/brands";
 import { usdcForNetwork } from "@/lib/network";
 import { network } from "@/lib/network";
 import { buildUnsignedPayment, assertNetworkConsistency } from "@/lib/sdk";
-import { assertSignedMatchesBuilt } from "@/lib/sdk/signedTxCheck";
+import { assertSignedMatchesBuilt, signedTxHashOf } from "@/lib/sdk/signedTxCheck";
 import { OctoSpinner } from "@/components/OctoSpinner";
 import { PayerPrivacyNotice } from "@/components/checkout/PayerPrivacyNotice";
 import { formatStroops, parseAmount } from "@/lib/amount";
@@ -107,18 +107,6 @@ function buildMerchantReturnUrl(redirectUrl: string, paymentId: string, slugValu
 // A Stellar transaction hash is 64 hex characters; anything else is an internal reference.
 function isStellarTxHash(value: string | null | undefined): value is string {
   return typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value);
-}
-
-// Extracts the transaction hash from a signed envelope XDR, or null when it can't be parsed.
-function signedTxHashOf(signedXdr: string): string | null {
-  try {
-    // Imported lazily to keep the Stellar SDK out of the initial bundle.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { TransactionBuilder } = require("@stellar/stellar-sdk") as typeof import("@stellar/stellar-sdk");
-    return TransactionBuilder.fromXDR(signedXdr, network.passphrase).hash().toString("hex");
-  } catch {
-    return null;
-  }
 }
 
 // Shortens a hash for display while keeping the head and tail recognizable.
@@ -608,7 +596,7 @@ export default function PayPage({
       assertSignedMatchesBuilt(unsignedXdr, signed.signedTxXdr, info.network_passphrase);
 
       // Keep the signed hash so the payer can look the transaction up themselves.
-      const hash = signedTxHashOf(signed.signedTxXdr);
+      const hash = signedTxHashOf(signed.signedTxXdr, info.network_passphrase);
       signedTxHashRef.current = hash;
       setSignedTxHash(hash);
 
