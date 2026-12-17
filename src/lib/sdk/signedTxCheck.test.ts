@@ -1,7 +1,7 @@
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-base";
 import { describe, expect, it } from "vitest";
 
-import { assertSignedMatchesBuilt, SIGNED_TX_MISMATCH_MESSAGE } from "./signedTxCheck";
+import { assertSignedMatchesBuilt, SIGNED_TX_MISMATCH_MESSAGE, signedTxHashOf } from "./signedTxCheck";
 
 const kp = Keypair.random();
 const dest = Keypair.random().publicKey();
@@ -39,5 +39,17 @@ describe("assertSignedMatchesBuilt", () => {
     expect(() => assertSignedMatchesBuilt(unsigned, unsigned, Networks.TESTNET)).toThrow();
     tx.sign(Keypair.random());
     expect(() => assertSignedMatchesBuilt(unsigned, tx.toXDR(), Networks.TESTNET)).toThrow();
+  });
+});
+
+describe("signedTxHashOf", () => {
+  it("returns the hash of a known signed envelope XDR", () => {
+    const tx = build("10");
+    tx.sign(kp);
+    expect(signedTxHashOf(tx.toXDR(), Networks.TESTNET)).toBe(tx.hash().toString("hex"));
+  });
+
+  it("returns null for unparseable XDR", () => {
+    expect(signedTxHashOf("not-xdr", Networks.TESTNET)).toBeNull();
   });
 });

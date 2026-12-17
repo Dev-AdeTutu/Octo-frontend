@@ -339,6 +339,51 @@ export async function rotateWebhookSecret(
   return { secret: data.secret };
 }
 
+/**
+ * Ask the backend to send a test event to one endpoint. Returns the delivery
+ * attempt (including status/statusCode) so the dashboard can show it inline.
+ */
+export async function sendWebhookTestEvent(
+  token: string,
+  walletId: string,
+  webhookId: string,
+): Promise<WebhookDelivery> {
+  const data = await apiFetch<WebhookDelivery | { delivery?: WebhookDelivery }>(
+    path`/v1/wallets/${walletId}/webhooks/${webhookId}/test`,
+    { method: "POST", token },
+  );
+  const delivery =
+    data && typeof data === "object" && "delivery" in data && data.delivery
+      ? data.delivery
+      : (data as WebhookDelivery);
+  if (!delivery || !delivery.id) {
+    throw new ApiError("Unexpected response from server (missing delivery).", 0);
+  }
+  return delivery;
+}
+
+/** Update an endpoint's description and/or active flag. */
+export async function updateWebhook(
+  token: string,
+  walletId: string,
+  webhookId: string,
+  patch: { description?: string; active?: boolean },
+): Promise<Partial<WebhookEndpoint>> {
+  const data = await apiFetch<
+    | WebhookEndpoint
+    | { webhook?: WebhookEndpoint; endpoint?: WebhookEndpoint }
+    | undefined
+  >(path`/v1/wallets/${walletId}/webhooks/${webhookId}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(patch),
+  });
+  if (!data) return patch;
+  if ("webhook" in data && data.webhook) return data.webhook;
+  if ("endpoint" in data && data.endpoint) return data.endpoint;
+  return data as WebhookEndpoint;
+}
+
 /** Delete a webhook endpoint; the backend stops delivering to it. */
 export async function deleteWebhook(
   token: string,
@@ -360,11 +405,20 @@ export async function deleteWebhook(
 export async function listWebhookDeliveries(
   token: string,
   walletId: string,
+  options: { endpointId?: string; limit?: number; offset?: number } = {},
 ): Promise<WebhookDelivery[]> {
   try {
+    const query = new URLSearchParams();
+    if (options.endpointId) query.set("endpointId", options.endpointId);
+    if (typeof options.limit === "number") query.set("limit", String(options.limit));
+    if (typeof options.offset === "number") query.set("offset", String(options.offset));
+    const qs = query.toString();
     const data = await apiFetch<
       WebhookDelivery[] | { deliveries: WebhookDelivery[] }
-    >(path`/v1/wallets/${walletId}/webhooks/deliveries`, { token });
+    >(
+      `${path`/v1/wallets/${walletId}/webhooks/deliveries`}${qs ? `?${qs}` : ""}`,
+      { token },
+    );
     return asList(data, "deliveries");
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {

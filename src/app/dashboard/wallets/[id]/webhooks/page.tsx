@@ -18,9 +18,16 @@ import {
   rotateWebhookSecret,
   deleteWebhook,
   listWebhookDeliveries,
+  errorMessage,
   type WebhookEndpoint,
   type WebhookDelivery,
 } from '@/lib/api';
+import {
+  DELIVERIES_PAGE_SIZE,
+  hasMoreDeliveries,
+  mergeDeliveries,
+  shouldShowLoadMore,
+} from '@/lib/webhookDeliveries';
 
 type LoadState = 'idle' | 'loading' | 'error' | 'ready';
 
@@ -90,12 +97,20 @@ export default function WalletWebhooksPage() {
     null,
   );
 
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testErrors, setTestErrors] = useState<Record<string, string | null>>({});
+
+  const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({});
+  const [updateErrors, setUpdateErrors] = useState<Record<string, string | null>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftDescription, setDraftDescription] = useState('');
+
   const [pendingDelete, setPendingDelete] = useState<WebhookEndpoint | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [deliveries, setDeliveries] = useState<Record<string, WebhookDelivery[]>>({});
-  const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
+  const [deliveryStates, setDeliveryStates] = useState<Record<string, DeliveriesState>>({});
 
   const loadEndpoints = useCallback(async () => {
     if (!token || !walletId) return;
@@ -114,6 +129,16 @@ export default function WalletWebhooksPage() {
   useEffect(() => {
     void loadEndpoints();
   }, [loadEndpoints]);
+
+  const setDeliveryState = useCallback(
+    (endpointId: string, patch: Partial<DeliveriesState>) => {
+      setDeliveryStates((prev) => ({
+        ...prev,
+        [endpointId]: { ...INITIAL_DELIVERIES_STATE, ...prev[endpointId], ...patch },
+      }));
+    },
+    [],
+  );
 
   const loadDeliveries = useCallback(
     async (endpointId: string) => {
@@ -199,6 +224,10 @@ export default function WalletWebhooksPage() {
     () => endpoints.filter((endpoint) => endpoint.active !== false).length,
     [endpoints],
   );
+
+  if (authLoading || !user) {
+    return <PageSpinner />;
+  }
 
   if (authLoading || !user) {
     return <PageSpinner />;

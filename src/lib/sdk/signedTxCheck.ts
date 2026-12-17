@@ -35,3 +35,12 @@ export function assertSignedMatchesBuilt(
   }
   if (!ok) throw new Error(SIGNED_TX_MISMATCH_MESSAGE);
 }
+
+/** Hash of a signed transaction envelope as lowercase hex, or null when it can't be parsed. */
+export function signedTxHashOf(signedXdr: string, passphrase: string): string | null {
+  try {
+    return parseTx(signedXdr, passphrase).hash().toString("hex");
+  } catch {
+    return null;
+  }
+}
