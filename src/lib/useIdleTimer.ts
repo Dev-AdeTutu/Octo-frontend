@@ -87,7 +87,7 @@ export function useIdleTimer({
   const warnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const deadlineRef = useRef<number>(0);
-  const lastActivityAtRef = useRef<number>(Date.now());
+  const lastActivityAtRef = useRef<number>(0);
   // Keep latest callbacks in refs — updated inside effects to avoid stale closures in timers.
   const onWarnRef = useRef(onWarn);
   const onIdleRef = useRef(onIdle);

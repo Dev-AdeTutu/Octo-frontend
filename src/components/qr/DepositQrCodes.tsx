@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { sep7PayUri } from "@/lib/sep7";
-import { useNetwork } from "@/lib/network";
+import { network } from "@/lib/network";
 import { AddressQrCode } from "./AddressQrCode";
 
 /** Toggle between a QR for the muxed address and one for the base address + memo. */
@@ -15,7 +15,6 @@ export function DepositQrCodes({
   baseAddress: string;
   memoId: number | string;
 }) {
-  const network = useNetwork();
   const [mode, setMode] = useState<"muxed" | "base">("muxed");
   const tab = (m: "muxed" | "base", text: string) => (
     <button

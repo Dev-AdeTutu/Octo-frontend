@@ -67,4 +67,5 @@ jobs:
       - name: Build
         env:
           NEXT_PUBLIC_OCTO_API_URL: https://example.invalid
+          NEXT_PUBLIC_STELLAR_NETWORK: testnet
         run: pnpm build
