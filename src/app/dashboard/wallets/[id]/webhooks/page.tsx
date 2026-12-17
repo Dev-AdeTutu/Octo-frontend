@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/useAuth';
 import { useWallet } from '@/lib/useWallet';
 import { errorMessage } from '@/lib/api';
+import { classifyWebhookUrl } from '@/lib/webhookUrl';
 import { PageSpinner } from '@/components/OctoSpinner';
 import { CopyButton } from '@/components/CopyButton';
 import { WalletPageShell } from '@/components/dashboard/WalletPageShell';
@@ -22,15 +23,6 @@ import {
 } from '@/lib/api';
 
 type LoadState = 'idle' | 'loading' | 'error' | 'ready';
-
-function isValidHttpsUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 function maskSecret(secret: string): string {
   if (secret.length <= 8) return '••••••••';
@@ -143,8 +135,9 @@ export default function WalletWebhooksPage() {
       event.preventDefault();
       if (!token || !walletId) return;
       const trimmed = newUrl.trim();
-      if (!isValidHttpsUrl(trimmed)) {
-        setCreateError('Enter a valid https:// URL.');
+      const check = classifyWebhookUrl(trimmed);
+      if (!check.ok) {
+        setCreateError(check.message);
         return;
       }
       setCreating(true);
