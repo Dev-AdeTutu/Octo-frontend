@@ -30,7 +30,7 @@ export function DownloadBackupButton({
     if (address && keypair.publicKey() !== address) {
       throw new Error("This backup does not belong to this wallet.");
     }
-    saveLocalBackup(walletId, pending, serializeBackup(pending));
+    saveLocalBackup(walletId, pending, serializeBackup(pending), "import");
     setPending(null);
     toast.success("Backup imported. Unlock with your wallet password to use it.");
   }
@@ -47,7 +47,7 @@ export function DownloadBackupButton({
         if (!remote.encrypted_backup) throw new Error("No encrypted backup found for this wallet.");
         backup = parseBackup(remote.encrypted_backup);
         // Refresh the local cache with the authoritative copy.
-        saveLocalBackup(walletId, backup, remote.backup_version ?? remote.encrypted_backup);
+        saveLocalBackup(walletId, backup, remote.backup_version ?? remote.encrypted_backup, "server");
       } catch {
         const cached = loadLocalBackup(walletId);
         if (!cached?.backup) throw new Error("No encrypted backup found for this wallet.");
