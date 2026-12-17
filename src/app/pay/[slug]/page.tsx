@@ -55,9 +55,6 @@ const MIN_FLEXIBLE_USD = 0.01;
 /** Minimum flexible amount in stroops (1 USDC = 10,000,000 stroops). */
 const MIN_FLEXIBLE_USD_STROOPS = Math.round(MIN_FLEXIBLE_USD * 10_000_000);
 
-/** Human-readable minimum for error copy. */
-const MIN_FLEXIBLE_USD_LABEL = `$${MIN_FLEXIBLE_USD.toFixed(2)}`;
-
 // Status poll interval, backing off 3s → 5s → 10s the longer the payer waits.
 function pollDelayMs(elapsedMs: number) {
   if (elapsedMs < 60_000) return 3_000;
@@ -182,8 +179,6 @@ export default function PayPage({
   const intentRef = useRef<{ intent: PaymentIntent; key: string; createdAt: number } | null>(null);
   // Guards confirmation side-effects (confetti, redirect) so they run exactly once.
   const confirmedRef = useRef(false);
-  // Network passphrase received from signing-info; used to resolve the correct USDC issuer.
-  const [networkPassphrase, setNetworkPassphrase] = useState<string>("");
   // Ticking clock driving the expiry countdown; null until an intent with an expiry exists.
   const [now, setNow] = useState<number | null>(null);
   // Bumped by the retry button to load the link again.
@@ -579,7 +574,6 @@ export default function PayPage({
       // Sequence must be the PAYER's own (it's the tx source), not the merchant's.
       const info = await getPublicSigningInfo(slug, access.address);
       assertNetworkConsistency(info.network_passphrase);
-      setNetworkPassphrase(info.network_passphrase);
       const usdc = usdcForNetwork(info.network_passphrase);
 
       // Verify Freighter is on the same network before touching the transaction.
