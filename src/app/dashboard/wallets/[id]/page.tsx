@@ -498,7 +498,7 @@ export default function WalletOverview({
         <ChangeWalletPasswordModal
           token={token}
           walletId={id}
-          walletAddress={wallet?.address}
+          walletAddress={wallet?.address ?? undefined}
           walletLabel={wallet?.label}
           onClose={() => setShowChangePassword(false)}
           onDone={() => setShowChangePassword(false)}
@@ -508,7 +508,7 @@ export default function WalletOverview({
         <ConfirmPhraseModal
           token={token}
           walletId={id}
-          walletAddress={wallet?.address}
+          walletAddress={wallet?.address ?? undefined}
           onClose={() => setShowConfirmPhrase(false)}
           onConfirmed={() => {
             setShowConfirmPhrase(false);

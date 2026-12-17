@@ -11,6 +11,7 @@ import {
   Keypair,
   Memo as StellarMemo,
   Operation,
+  StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-base";
 import { assertNetworkConsistency } from "./network";
@@ -64,6 +65,67 @@ export function getFeeStroops(info: SigningInfo): number {
   return validateFee(info.base_fee_stroops);
 }
 
+/** Stellar sequence numbers are unsigned 64-bit integers, sent as digit-only strings. */
+const SEQUENCE_PATTERN = /^\d+$/;
+
+function assertNonNegativeInteger(value: unknown, field: string): void {
+  if (value === undefined) return;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error(`Invalid signing info: ${field} must be a non-negative integer.`);
+  }
+}
+
+/**
+ * Validate an untrusted signing-info payload (e.g. straight from the API) and return it typed.
+ *
+ * This is the single validator for `SigningInfo`: the account must be a real ed25519 public key,
+ * the sequence must be a digit-only string (never a float, exponent, hex or negative), the
+ * network passphrase must be a known network, and the fee must be within bounds.
+ */
+export function validateSigningInfo(info: unknown): SigningInfo {
+  if (typeof info !== "object" || info === null || Array.isArray(info)) {
+    throw new Error("Invalid signing info: expected an object.");
+  }
+  const raw = info as Record<string, unknown>;
+
+  if (typeof raw.account !== "string" || !StrKey.isValidEd25519PublicKey(raw.account)) {
+    throw new Error("Invalid signing info: account must be a valid ed25519 public key.");
+  }
+
+  if (typeof raw.sequence !== "string" || !SEQUENCE_PATTERN.test(raw.sequence)) {
+    throw new Error(
+      "Invalid signing info: sequence must be a non-negative integer string (digits only).",
+    );
+  }
+
+  if (typeof raw.network_passphrase !== "string") {
+    throw new Error("Invalid signing info: network_passphrase must be a string.");
+  }
+  assertNetworkConsistency(raw.network_passphrase);
+
+  const baseFee = validateFee(raw.base_fee_stroops);
+
+  assertNonNegativeInteger(raw.base_reserve_stroops, "base_reserve_stroops");
+  assertNonNegativeInteger(raw.subentry_count, "subentry_count");
+  assertNonNegativeInteger(raw.num_sponsoring, "num_sponsoring");
+  assertNonNegativeInteger(raw.num_sponsored, "num_sponsored");
+
+  return {
+    account: raw.account,
+    sequence: raw.sequence,
+    network_passphrase: raw.network_passphrase,
+    base_fee_stroops: baseFee,
+    ...(raw.base_reserve_stroops !== undefined
+      ? { base_reserve_stroops: raw.base_reserve_stroops as number }
+      : {}),
+    ...(raw.subentry_count !== undefined
+      ? { subentry_count: raw.subentry_count as number }
+      : {}),
+    ...(raw.num_sponsoring !== undefined ? { num_sponsoring: raw.num_sponsoring as number } : {}),
+    ...(raw.num_sponsored !== undefined ? { num_sponsored: raw.num_sponsored as number } : {}),
+  };
+}
+
 /** A withdrawal memo — either text (max 28 UTF-8 bytes) or a numeric ID (uint64). */
 export type Memo =
   | { type: "text"; text: string }
@@ -96,13 +158,13 @@ function attachMemo(builder: TransactionBuilder, memo?: Memo): TransactionBuilde
 
 /** stellar-base wants fees in stroops as a string, and the sequence pre-increment handled for us. */
 function newBuilder(sourceAccount: string, info: SigningInfo) {
-  const fee = validateFee(info.base_fee_stroops);
+  const validated = validateSigningInfo(info);
   // Account takes the CURRENT sequence; TransactionBuilder increments it for the built tx.
-  // `info.sequence` is already a string — do NOT round-trip it through Number().
-  const source = new Account(sourceAccount, info.sequence);
+  // `validated.sequence` is already a string — do NOT round-trip it through Number().
+  const source = new Account(sourceAccount, validated.sequence);
   return new TransactionBuilder(source, {
-    fee: String(fee),
-    networkPassphrase: info.network_passphrase,
+    fee: String(validated.base_fee_stroops),
+    networkPassphrase: validated.network_passphrase,
   });
 }
 
@@ -117,11 +179,11 @@ export function buildSignedPayment(
     memo?: Memo;
   },
 ): string {
-  assertNetworkConsistency(info.network_passphrase);
+  const validated = validateSigningInfo(info);
   const asset = params.asset
     ? new Asset(params.asset.code, params.asset.issuer)
     : Asset.native();
-  const builder = newBuilder(keypair.publicKey(), info)
+  const builder = newBuilder(keypair.publicKey(), validated)
     .addOperation(
       Operation.payment({
         destination: params.destination,
@@ -146,8 +208,8 @@ export function buildSignedCreateAccount(
   info: SigningInfo,
   params: { destination: string; startingBalance: string; memo?: Memo },
 ): string {
-  assertNetworkConsistency(info.network_passphrase);
-  const builder = newBuilder(keypair.publicKey(), info)
+  const validated = validateSigningInfo(info);
+  const builder = newBuilder(keypair.publicKey(), validated)
     .addOperation(
       Operation.createAccount({
         destination: params.destination,
@@ -252,11 +314,11 @@ export function buildUnsignedPayment(
     asset?: { code: string; issuer: string };
   },
 ): string {
-  assertNetworkConsistency(info.network_passphrase);
+  const validated = validateSigningInfo(info);
   const asset = params.asset
     ? new Asset(params.asset.code, params.asset.issuer)
     : Asset.native();
-  const tx = newBuilder(sourceAccount, info)
+  const tx = newBuilder(sourceAccount, validated)
     .addOperation(
       Operation.payment({
         destination: params.destination,
@@ -275,8 +337,8 @@ export function buildSignedChangeTrust(
   info: SigningInfo,
   params: { asset: { code: string; issuer: string }; limit?: string },
 ): string {
-  assertNetworkConsistency(info.network_passphrase);
-  const tx = newBuilder(keypair.publicKey(), info)
+  const validated = validateSigningInfo(info);
+  const tx = newBuilder(keypair.publicKey(), validated)
     .addOperation(
       Operation.changeTrust({
         asset: new Asset(params.asset.code, params.asset.issuer),
