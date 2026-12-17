@@ -12,6 +12,7 @@ import {
   createWebhook,
   rotateWebhookSecret,
   deleteWebhook,
+  sendWebhookTestEvent,
   listWebhookDeliveries,
   errorMessage,
   type WebhookEndpoint,
@@ -180,6 +181,9 @@ export default function WalletWebhooksPage() {
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [rotateError, setRotateError] = useState<string | null>(null);
 
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testErrors, setTestErrors] = useState<Record<string, string | null>>({});
+
   const [pendingDelete, setPendingDelete] = useState<WebhookEndpoint | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -288,6 +292,33 @@ export default function WalletWebhooksPage() {
       }
     },
     [walletId, token],
+  );
+
+  const handleSendTestEvent = useCallback(
+    async (endpoint: WebhookEndpoint) => {
+      if (!walletId || !token) return;
+      setTestingId(endpoint.id);
+      setTestErrors((prev) => ({ ...prev, [endpoint.id]: null }));
+      try {
+        const delivery = await sendWebhookTestEvent(token, walletId, endpoint.id);
+        setDeliveries((prev) => {
+          const existing = prev[endpoint.id] ?? [];
+          return {
+            ...prev,
+            [endpoint.id]: [delivery, ...existing.filter((item) => item.id !== delivery.id)],
+          };
+        });
+        setDeliveryState(endpoint.id, { loaded: true, error: null });
+      } catch (err) {
+        setTestErrors((prev) => ({
+          ...prev,
+          [endpoint.id]: errorMessage(err, 'Failed to send test event'),
+        }));
+      } finally {
+        setTestingId(null);
+      }
+    },
+    [walletId, token, setDeliveryState],
   );
 
   const handleDelete = useCallback(async () => {
@@ -411,6 +442,14 @@ export default function WalletWebhooksPage() {
                     <div className="flex shrink-0 gap-2">
                       <button
                         type="button"
+                        onClick={() => void handleSendTestEvent(endpoint)}
+                        disabled={testingId === endpoint.id}
+                        className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        {testingId === endpoint.id ? 'Sending…' : 'Send test event'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void handleRotate(endpoint)}
                         disabled={rotatingId === endpoint.id}
                         className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
@@ -428,6 +467,9 @@ export default function WalletWebhooksPage() {
                   </div>
 
                   <div className="mt-3 border-t border-gray-100 pt-3">
+                    {testErrors[endpoint.id] && (
+                      <p className="mb-2 text-xs text-red-600">{testErrors[endpoint.id]}</p>
+                    )}
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-gray-700">Recent deliveries</span>
                       <button

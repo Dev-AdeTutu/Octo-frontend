@@ -1,5 +1,6 @@
 export const metadata = { title: "Webhooks — Octo" };
 
+import Link from "next/link";
 import { Prose, Code, Callout, Endpoint } from "@/components/docs/DocsUI";
 import { API_URL } from "@/lib/api";
 
@@ -31,6 +32,16 @@ export default function Webhooks() {
         The URL must be a public <code>http(s)</code> endpoint. Loopback and
         private addresses are rejected.
       </Callout>
+
+      <h2>Send a test event</h2>
+      <Endpoint method="POST" path="/v1/wallets/:id/webhooks/:webhookId/test" />
+      <p>
+        Before wiring up a real deposit, trigger a signed test delivery from the{" "}
+        <Link href="/dashboard">webhooks dashboard</Link>: each endpoint has a{" "}
+        <strong>Send test event</strong> button that sends a test event and
+        shows the delivery result inline in its deliveries list. Use it to
+        confirm your receiver verifies <code>X-Octo-Signature</code> correctly.
+      </p>
 
       <h2>Event payload</h2>
       <Code label="POST to your URL">{`X-Octo-Signature: <hmac-sha256 hex>

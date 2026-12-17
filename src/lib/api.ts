@@ -329,6 +329,29 @@ export async function rotateWebhookSecret(
   return { secret: data.secret };
 }
 
+/**
+ * Ask the backend to send a test event to one endpoint. Returns the delivery
+ * attempt (including status/statusCode) so the dashboard can show it inline.
+ */
+export async function sendWebhookTestEvent(
+  token: string,
+  walletId: string,
+  webhookId: string,
+): Promise<WebhookDelivery> {
+  const data = await apiFetch<WebhookDelivery | { delivery?: WebhookDelivery }>(
+    path`/v1/wallets/${walletId}/webhooks/${webhookId}/test`,
+    { method: "POST", token },
+  );
+  const delivery =
+    data && typeof data === "object" && "delivery" in data && data.delivery
+      ? data.delivery
+      : (data as WebhookDelivery);
+  if (!delivery || !delivery.id) {
+    throw new ApiError("Unexpected response from server (missing delivery).", 0);
+  }
+  return delivery;
+}
+
 /** Delete a webhook endpoint; the backend stops delivering to it. */
 export async function deleteWebhook(
   token: string,
