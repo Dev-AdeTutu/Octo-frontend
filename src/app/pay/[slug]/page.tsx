@@ -40,9 +40,6 @@ const REDIRECT_DELAY_MS = 2_000;
 /** Slower status cadence while the payer is back on the form step. */
 const FORM_POLL_MS = 8_000;
 
-/** Relay timeout for a Freighter submit; relaying to Horizon and waiting for inclusion is slow. */
-const SUBMIT_TIMEOUT_MS = 60_000;
-
 /** Keep the loading spinner up for at least this long so it doesn't just flash on fast loads. */
 const MIN_LOADING_MS = 700;
 
@@ -57,9 +54,6 @@ const MIN_FLEXIBLE_USD = 0.01;
 
 /** Minimum flexible amount in stroops (1 USDC = 10,000,000 stroops). */
 const MIN_FLEXIBLE_USD_STROOPS = Math.round(MIN_FLEXIBLE_USD * 10_000_000);
-
-/** Human-readable minimum for error copy. */
-const MIN_FLEXIBLE_USD_LABEL = `$${MIN_FLEXIBLE_USD.toFixed(2)}`;
 
 // Status poll interval, backing off 3s → 5s → 10s the longer the payer waits.
 function pollDelayMs(elapsedMs: number) {
@@ -185,8 +179,6 @@ export default function PayPage({
   const intentRef = useRef<{ intent: PaymentIntent; key: string; createdAt: number } | null>(null);
   // Guards confirmation side-effects (confetti, redirect) so they run exactly once.
   const confirmedRef = useRef(false);
-  // Network passphrase received from signing-info; used to resolve the correct USDC issuer.
-  const [networkPassphrase, setNetworkPassphrase] = useState<string>("");
   // Ticking clock driving the expiry countdown; null until an intent with an expiry exists.
   const [now, setNow] = useState<number | null>(null);
   // Bumped by the retry button to load the link again.
@@ -199,6 +191,7 @@ export default function PayPage({
   const [returnUrl, setReturnUrl] = useState<string | null>(null);
   // Field-level validation flags driving aria-invalid on the checkout inputs.
   const [nameInvalid, setNameInvalid] = useState(false);
+  const [emailInvalid, setEmailInvalid] = useState(false);
   // Normalized flexible amount, computed once per render so the header and pay step agree.
   const parsed = parseAmount(amount);
   // Hash of the last signed Freighter transaction, so the payer can look it up themselves.
@@ -581,7 +574,6 @@ export default function PayPage({
       // Sequence must be the PAYER's own (it's the tx source), not the merchant's.
       const info = await getPublicSigningInfo(slug, access.address);
       assertNetworkConsistency(info.network_passphrase);
-      setNetworkPassphrase(info.network_passphrase);
       const usdc = usdcForNetwork(info.network_passphrase);
 
       // Verify Freighter is on the same network before touching the transaction.
@@ -612,9 +604,7 @@ export default function PayPage({
       signedTxHashRef.current = hash;
       setSignedTxHash(hash);
 
-      const result = await submitPublicPayment(slug, signed.signedTxXdr, intent.payment_id, {
-        timeoutMs: SUBMIT_TIMEOUT_MS,
-      });
+      const result = await submitPublicPayment(slug, signed.signedTxXdr, intent.payment_id);
       if (result.status === "confirmed") {
         markConfirmed(intent.payment_id, result.stellar_tx_hash ?? null, safeStroops(intent.amount_usdc_stroops));
         return;
@@ -686,7 +676,7 @@ export default function PayPage({
                   ? `$${formatStroops(link.amount_usdc_stroops, 2)}`
                   : step !== "form" && intent
                     ? `$${formatStroops(intent.amount_usdc_stroops, 2)}`
-                    : parsed.stroops !== null
+                    : parsed.ok
                     ? `$${formatStroops(parsed.stroops, 2)}`
                     : "$—"}
               </p>
