@@ -350,11 +350,20 @@ export async function deleteWebhook(
 export async function listWebhookDeliveries(
   token: string,
   walletId: string,
+  options: { endpointId?: string; limit?: number; offset?: number } = {},
 ): Promise<WebhookDelivery[]> {
   try {
+    const query = new URLSearchParams();
+    if (options.endpointId) query.set("endpointId", options.endpointId);
+    if (typeof options.limit === "number") query.set("limit", String(options.limit));
+    if (typeof options.offset === "number") query.set("offset", String(options.offset));
+    const qs = query.toString();
     const data = await apiFetch<
       WebhookDelivery[] | { deliveries: WebhookDelivery[] }
-    >(path`/v1/wallets/${walletId}/webhooks/deliveries`, { token });
+    >(
+      `${path`/v1/wallets/${walletId}/webhooks/deliveries`}${qs ? `?${qs}` : ""}`,
+      { token },
+    );
     return asList(data, "deliveries");
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {

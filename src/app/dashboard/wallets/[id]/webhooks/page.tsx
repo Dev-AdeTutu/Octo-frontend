@@ -3,18 +3,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import WalletPageShell from '@/components/dashboard/WalletPageShell';
+import { WalletPageShell } from '@/components/dashboard/WalletPageShell';
+import { PageSpinner } from '@/components/OctoSpinner';
+import { useAuth } from '@/lib/useAuth';
+import { useWallet } from '@/lib/useWallet';
 import {
-  listWebhookEndpoints,
-  createWebhookEndpoint,
+  listWebhooks,
+  createWebhook,
   rotateWebhookSecret,
-  deleteWebhookEndpoint,
+  deleteWebhook,
   listWebhookDeliveries,
+  errorMessage,
   type WebhookEndpoint,
   type WebhookDelivery,
 } from '@/lib/api';
+import {
+  DELIVERIES_PAGE_SIZE,
+  hasMoreDeliveries,
+  mergeDeliveries,
+  shouldShowLoadMore,
+} from '@/lib/webhookDeliveries';
 
 type LoadState = 'idle' | 'loading' | 'error' | 'ready';
+
+type DeliveriesState = {
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  loaded: boolean;
+  hasMore: boolean;
+};
+
+const INITIAL_DELIVERIES_STATE: DeliveriesState = {
+  loading: false,
+  loadingMore: false,
+  error: null,
+  loaded: false,
+  hasMore: false,
+};
 
 function isValidHttpsUrl(value: string): boolean {
   try {
@@ -139,6 +165,8 @@ function ConfirmDialog({
 export default function WalletWebhooksPage() {
   const params = useParams<{ id: string }>();
   const walletId = params?.id;
+  const { token, user, loading: authLoading } = useAuth();
+  const { wallet } = useWallet(walletId ?? '');
 
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('idle');
@@ -157,44 +185,71 @@ export default function WalletWebhooksPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [deliveries, setDeliveries] = useState<Record<string, WebhookDelivery[]>>({});
-  const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
+  const [deliveryStates, setDeliveryStates] = useState<Record<string, DeliveriesState>>({});
 
   const loadEndpoints = useCallback(async () => {
-    if (!walletId) return;
+    if (!walletId || !token) return;
     setLoadState('loading');
     setLoadError(null);
     try {
-      const result = await listWebhookEndpoints(walletId);
+      const result = await listWebhooks(token, walletId);
       setEndpoints(result);
       setLoadState('ready');
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load webhook endpoints');
+      setLoadError(errorMessage(err, 'Failed to load webhook endpoints'));
       setLoadState('error');
     }
-  }, [walletId]);
+  }, [walletId, token]);
 
   useEffect(() => {
     void loadEndpoints();
   }, [loadEndpoints]);
 
+  const setDeliveryState = useCallback(
+    (endpointId: string, patch: Partial<DeliveriesState>) => {
+      setDeliveryStates((prev) => ({
+        ...prev,
+        [endpointId]: { ...INITIAL_DELIVERIES_STATE, ...prev[endpointId], ...patch },
+      }));
+    },
+    [],
+  );
+
   const loadDeliveries = useCallback(
-    async (endpointId: string) => {
-      if (!walletId) return;
-      setDeliveriesError(null);
+    async (endpointId: string, append = false) => {
+      if (!walletId || !token) return;
+      const existing = deliveries[endpointId] ?? [];
+      setDeliveryState(endpointId, append ? { loadingMore: true, error: null } : { loading: true, error: null });
       try {
-        const result = await listWebhookDeliveries(walletId, endpointId);
-        setDeliveries((prev) => ({ ...prev, [endpointId]: result }));
-      } catch {
-        setDeliveriesError('Recent deliveries are not available for this endpoint.');
+        const page = await listWebhookDeliveries(token, walletId, {
+          endpointId,
+          limit: DELIVERIES_PAGE_SIZE,
+          offset: append ? existing.length : 0,
+        });
+        const merged = append ? mergeDeliveries(existing, page) : page;
+        setDeliveries((prev) => ({ ...prev, [endpointId]: merged }));
+        setDeliveryState(endpointId, {
+          loading: false,
+          loadingMore: false,
+          error: null,
+          loaded: true,
+          hasMore: hasMoreDeliveries(existing.length, merged.length, page.length),
+        });
+      } catch (err) {
+        setDeliveryState(endpointId, {
+          loading: false,
+          loadingMore: false,
+          error: errorMessage(err, 'Recent deliveries are not available for this endpoint.'),
+        });
       }
     },
-    [walletId],
+    [walletId, token, deliveries, setDeliveryState],
   );
 
   const handleCreate = useCallback(
     async (event: React.FormEvent) => {
       event.preventDefault();
-      if (!walletId) return;
+      if (!walletId || !token) return;
       const trimmed = newUrl.trim();
       if (!isValidHttpsUrl(trimmed)) {
         setCreateError('Enter a valid https:// URL.');
@@ -204,59 +259,67 @@ export default function WalletWebhooksPage() {
       setCreateError(null);
       setNewSecret(null);
       try {
-        const created = await createWebhookEndpoint(walletId, trimmed);
-        setEndpoints((prev) => [...prev, created.endpoint]);
+        const created = await createWebhook(token, walletId, trimmed);
+        setEndpoints((prev) => [...prev, created.webhook]);
         setNewSecret(created.secret);
         setNewUrl('');
       } catch (err) {
-        setCreateError(err instanceof Error ? err.message : 'Failed to create endpoint');
+        setCreateError(errorMessage(err, 'Failed to create endpoint'));
       } finally {
         setCreating(false);
       }
     },
-    [walletId, newUrl],
+    [walletId, token, newUrl],
   );
 
   const handleRotate = useCallback(
     async (endpoint: WebhookEndpoint) => {
-      if (!walletId) return;
+      if (!walletId || !token) return;
       setRotatingId(endpoint.id);
       setRotateError(null);
       setNewSecret(null);
       try {
-        const rotated = await rotateWebhookSecret(walletId, endpoint.id);
+        const rotated = await rotateWebhookSecret(token, walletId, endpoint.id);
         setNewSecret(rotated.secret);
       } catch (err) {
-        setRotateError(err instanceof Error ? err.message : 'Failed to rotate secret');
+        setRotateError(errorMessage(err, 'Failed to rotate secret'));
       } finally {
         setRotatingId(null);
       }
     },
-    [walletId],
+    [walletId, token],
   );
 
   const handleDelete = useCallback(async () => {
-    if (!walletId || !pendingDelete) return;
+    if (!walletId || !token || !pendingDelete) return;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await deleteWebhookEndpoint(walletId, pendingDelete.id);
+      await deleteWebhook(token, walletId, pendingDelete.id);
       setEndpoints((prev) => prev.filter((e) => e.id !== pendingDelete.id));
       setPendingDelete(null);
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to delete endpoint');
+      setDeleteError(errorMessage(err, 'Failed to delete endpoint'));
     } finally {
       setDeleting(false);
     }
-  }, [walletId, pendingDelete]);
+  }, [walletId, token, pendingDelete]);
 
   const sortedEndpoints = useMemo(
     () => [...endpoints].sort((a, b) => a.url.localeCompare(b.url)),
     [endpoints],
   );
 
+  if (authLoading || !user) {
+    return <PageSpinner />;
+  }
+
   return (
-    <WalletPageShell walletId={walletId} title="Webhooks">
+    <WalletPageShell
+      walletId={walletId ?? ''}
+      walletName={wallet?.label ?? 'Master wallet'}
+      section="Webhooks"
+    >
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -326,7 +389,8 @@ export default function WalletWebhooksPage() {
         {sortedEndpoints.length > 0 && (
           <ul className="space-y-3">
             {sortedEndpoints.map((endpoint) => {
-              const endpointDeliveries = deliveries[endpoint.id];
+              const endpointDeliveries = deliveries[endpoint.id] ?? [];
+              const deliveryState = deliveryStates[endpoint.id] ?? INITIAL_DELIVERIES_STATE;
               return (
                 <li
                   key={endpoint.id}
@@ -339,7 +403,9 @@ export default function WalletWebhooksPage() {
                       </code>
                       <p className="mt-1 text-xs text-gray-500">
                         Created {formatDate(endpoint.createdAt)}
-                        {endpoint.status ? ` · ${endpoint.status}` : ''}
+                        {typeof endpoint.active === 'boolean'
+                          ? ` · ${endpoint.active ? 'active' : 'inactive'}`
+                          : ''}
                       </p>
                     </div>
                     <div className="flex shrink-0 gap-2">
@@ -367,20 +433,25 @@ export default function WalletWebhooksPage() {
                       <button
                         type="button"
                         onClick={() => void loadDeliveries(endpoint.id)}
-                        className="text-xs font-medium text-blue-600 hover:underline"
+                        disabled={deliveryState.loading || deliveryState.loadingMore}
+                        className="text-xs font-medium text-blue-600 hover:underline disabled:opacity-50"
                       >
-                        Load
+                        {deliveryState.loading
+                          ? 'Loading…'
+                          : deliveryState.loaded
+                            ? 'Reload'
+                            : 'Load'}
                       </button>
                     </div>
-                    {deliveriesError && (
-                      <p className="mt-1 text-xs text-gray-500">{deliveriesError}</p>
+                    {deliveryState.error && (
+                      <p className="mt-1 text-xs text-red-600">{deliveryState.error}</p>
                     )}
-                    {endpointDeliveries && endpointDeliveries.length === 0 && (
+                    {deliveryState.loaded && endpointDeliveries.length === 0 && (
                       <p className="mt-1 text-xs text-gray-500">No recent deliveries.</p>
                     )}
-                    {endpointDeliveries && endpointDeliveries.length > 0 && (
+                    {endpointDeliveries.length > 0 && (
                       <ul className="mt-2 space-y-1">
-                        {endpointDeliveries.slice(0, 5).map((delivery) => (
+                        {endpointDeliveries.map((delivery) => (
                           <li
                             key={delivery.id}
                             className="flex items-center justify-between text-xs text-gray-600"
@@ -403,6 +474,20 @@ export default function WalletWebhooksPage() {
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {shouldShowLoadMore(
+                      endpointDeliveries.length,
+                      deliveryState.hasMore,
+                      deliveryState.loading || deliveryState.loadingMore,
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() => void loadDeliveries(endpoint.id, true)}
+                        disabled={deliveryState.loadingMore}
+                        className="mt-2 text-xs font-medium text-blue-600 hover:underline disabled:opacity-50"
+                      >
+                        {deliveryState.loadingMore ? 'Loading…' : 'Load more'}
+                      </button>
                     )}
                   </div>
                 </li>
