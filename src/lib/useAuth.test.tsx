@@ -41,9 +41,9 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("isAuthenticationFailure", () => {
-  it("classifies unauthorized and forbidden responses as destructive auth failures", () => {
+  it("classifies only unauthorized responses as destructive auth failures", () => {
     expect(isAuthenticationFailure(new ApiError("expired", 401))).toBe(true);
-    expect(isAuthenticationFailure(new ApiError("forbidden", 403))).toBe(true);
+    expect(isAuthenticationFailure(new ApiError("forbidden", 403))).toBe(false);
   });
 
   it("keeps timeout, server, and network errors retryable", () => {
@@ -202,6 +202,33 @@ describe("useAuth session handling", () => {
     expect(replaceMock).toHaveBeenCalledWith("/login?next=%2Fdashboard");
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(logoutCurrentSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("signs the user out when me() returns 401", async () => {
+    meMock.mockRejectedValue(new ApiError("expired", 401));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => {
+      expect(signOutMock).toHaveBeenCalled();
+    });
+
+    expect(result.current.user).toBeNull();
+    expect(replaceMock).toHaveBeenCalledWith("/login?next=%2Fdashboard&reason=expired");
+  });
+
+  it("keeps the session and surfaces a retryable error when me() returns 403", async () => {
+    meMock.mockRejectedValue(new ApiError("forbidden", 403));
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.authError).not.toBeNull();
+    });
+
+    expect(signOutMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(result.current.authError).toMatchObject({ retryable: true });
   });
 
   it("re-calls me() when retrySessionCheck is invoked", async () => {
