@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import WalletPageShell from '@/components/dashboard/WalletPageShell';
+import { useAuth } from '@/lib/useAuth';
+import { useWallet } from '@/lib/useWallet';
+import { errorMessage } from '@/lib/api';
+import { PageSpinner } from '@/components/OctoSpinner';
+import { WalletPageShell } from '@/components/dashboard/WalletPageShell';
 import {
-  listWebhookEndpoints,
-  createWebhookEndpoint,
+  listWebhooks,
+  createWebhook,
   rotateWebhookSecret,
-  deleteWebhookEndpoint,
+  deleteWebhook,
   listWebhookDeliveries,
   type WebhookEndpoint,
   type WebhookDelivery,
@@ -138,7 +142,9 @@ function ConfirmDialog({
 
 export default function WalletWebhooksPage() {
   const params = useParams<{ id: string }>();
-  const walletId = params?.id;
+  const walletId = params?.id ?? '';
+  const { user, token, loading: authLoading } = useAuth();
+  const { wallet } = useWallet(walletId);
 
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('idle');
@@ -160,18 +166,18 @@ export default function WalletWebhooksPage() {
   const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
 
   const loadEndpoints = useCallback(async () => {
-    if (!walletId) return;
+    if (!token || !walletId) return;
     setLoadState('loading');
     setLoadError(null);
     try {
-      const result = await listWebhookEndpoints(walletId);
+      const result = await listWebhooks(token, walletId);
       setEndpoints(result);
       setLoadState('ready');
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load webhook endpoints');
+      setLoadError(errorMessage(err, 'Failed to load webhook endpoints'));
       setLoadState('error');
     }
-  }, [walletId]);
+  }, [token, walletId]);
 
   useEffect(() => {
     void loadEndpoints();
@@ -179,22 +185,23 @@ export default function WalletWebhooksPage() {
 
   const loadDeliveries = useCallback(
     async (endpointId: string) => {
-      if (!walletId) return;
+      if (!token || !walletId) return;
       setDeliveriesError(null);
       try {
-        const result = await listWebhookDeliveries(walletId, endpointId);
-        setDeliveries((prev) => ({ ...prev, [endpointId]: result }));
+        const result = await listWebhookDeliveries(token, walletId);
+        const scoped = result.filter((d) => !d.endpointId || d.endpointId === endpointId);
+        setDeliveries((prev) => ({ ...prev, [endpointId]: scoped }));
       } catch {
         setDeliveriesError('Recent deliveries are not available for this endpoint.');
       }
     },
-    [walletId],
+    [token, walletId],
   );
 
   const handleCreate = useCallback(
     async (event: React.FormEvent) => {
       event.preventDefault();
-      if (!walletId) return;
+      if (!token || !walletId) return;
       const trimmed = newUrl.trim();
       if (!isValidHttpsUrl(trimmed)) {
         setCreateError('Enter a valid https:// URL.');
@@ -204,59 +211,67 @@ export default function WalletWebhooksPage() {
       setCreateError(null);
       setNewSecret(null);
       try {
-        const created = await createWebhookEndpoint(walletId, trimmed);
-        setEndpoints((prev) => [...prev, created.endpoint]);
+        const created = await createWebhook(token, walletId, trimmed);
+        setEndpoints((prev) => [...prev, created.webhook]);
         setNewSecret(created.secret);
         setNewUrl('');
       } catch (err) {
-        setCreateError(err instanceof Error ? err.message : 'Failed to create endpoint');
+        setCreateError(errorMessage(err, 'Failed to create endpoint'));
       } finally {
         setCreating(false);
       }
     },
-    [walletId, newUrl],
+    [token, walletId, newUrl],
   );
 
   const handleRotate = useCallback(
     async (endpoint: WebhookEndpoint) => {
-      if (!walletId) return;
+      if (!token || !walletId) return;
       setRotatingId(endpoint.id);
       setRotateError(null);
       setNewSecret(null);
       try {
-        const rotated = await rotateWebhookSecret(walletId, endpoint.id);
+        const rotated = await rotateWebhookSecret(token, walletId, endpoint.id);
         setNewSecret(rotated.secret);
       } catch (err) {
-        setRotateError(err instanceof Error ? err.message : 'Failed to rotate secret');
+        setRotateError(errorMessage(err, 'Failed to rotate secret'));
       } finally {
         setRotatingId(null);
       }
     },
-    [walletId],
+    [token, walletId],
   );
 
   const handleDelete = useCallback(async () => {
-    if (!walletId || !pendingDelete) return;
+    if (!token || !walletId || !pendingDelete) return;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await deleteWebhookEndpoint(walletId, pendingDelete.id);
+      await deleteWebhook(token, walletId, pendingDelete.id);
       setEndpoints((prev) => prev.filter((e) => e.id !== pendingDelete.id));
       setPendingDelete(null);
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to delete endpoint');
+      setDeleteError(errorMessage(err, 'Failed to delete endpoint'));
     } finally {
       setDeleting(false);
     }
-  }, [walletId, pendingDelete]);
+  }, [token, walletId, pendingDelete]);
 
   const sortedEndpoints = useMemo(
     () => [...endpoints].sort((a, b) => a.url.localeCompare(b.url)),
     [endpoints],
   );
 
+  if (authLoading || !user) {
+    return <PageSpinner />;
+  }
+
   return (
-    <WalletPageShell walletId={walletId} title="Webhooks">
+    <WalletPageShell
+      walletId={walletId}
+      walletName={wallet?.label ?? 'Master wallet'}
+      section="Webhooks"
+    >
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -339,7 +354,9 @@ export default function WalletWebhooksPage() {
                       </code>
                       <p className="mt-1 text-xs text-gray-500">
                         Created {formatDate(endpoint.createdAt)}
-                        {endpoint.status ? ` · ${endpoint.status}` : ''}
+                        {typeof endpoint.active === 'boolean'
+                          ? ` · ${endpoint.active ? 'active' : 'inactive'}`
+                          : ''}
                       </p>
                     </div>
                     <div className="flex shrink-0 gap-2">
