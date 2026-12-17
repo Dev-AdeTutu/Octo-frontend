@@ -13,6 +13,7 @@ import {
   rotateWebhookSecret,
   deleteWebhook,
   sendWebhookTestEvent,
+  updateWebhook,
   listWebhookDeliveries,
   errorMessage,
   type WebhookEndpoint,
@@ -184,6 +185,11 @@ export default function WalletWebhooksPage() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testErrors, setTestErrors] = useState<Record<string, string | null>>({});
 
+  const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({});
+  const [updateErrors, setUpdateErrors] = useState<Record<string, string | null>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftDescription, setDraftDescription] = useState('');
+
   const [pendingDelete, setPendingDelete] = useState<WebhookEndpoint | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -321,6 +327,64 @@ export default function WalletWebhooksPage() {
     [walletId, token, setDeliveryState],
   );
 
+  const patchEndpoint = useCallback(
+    async (
+      endpoint: WebhookEndpoint,
+      patch: { description?: string; active?: boolean },
+    ): Promise<boolean> => {
+      if (!walletId || !token) return false;
+      const snapshot = endpoint;
+      setUpdatingIds((prev) => ({ ...prev, [endpoint.id]: true }));
+      setUpdateErrors((prev) => ({ ...prev, [endpoint.id]: null }));
+      setEndpoints((prev) =>
+        prev.map((item) => (item.id === endpoint.id ? { ...item, ...patch } : item)),
+      );
+      try {
+        const updated = await updateWebhook(token, walletId, endpoint.id, patch);
+        setEndpoints((prev) =>
+          prev.map((item) => (item.id === endpoint.id ? { ...item, ...patch, ...updated } : item)),
+        );
+        return true;
+      } catch (err) {
+        setEndpoints((prev) =>
+          prev.map((item) => (item.id === endpoint.id ? snapshot : item)),
+        );
+        setUpdateErrors((prev) => ({
+          ...prev,
+          [endpoint.id]: errorMessage(err, 'Failed to update endpoint'),
+        }));
+        return false;
+      } finally {
+        setUpdatingIds((prev) => ({ ...prev, [endpoint.id]: false }));
+      }
+    },
+    [walletId, token],
+  );
+
+  const handleToggleActive = useCallback(
+    (endpoint: WebhookEndpoint) => {
+      const nextActive = endpoint.active === false;
+      void patchEndpoint(endpoint, { active: nextActive });
+    },
+    [patchEndpoint],
+  );
+
+  const startEditDescription = useCallback((endpoint: WebhookEndpoint) => {
+    setEditingId(endpoint.id);
+    setDraftDescription(endpoint.description ?? '');
+  }, []);
+
+  const handleSaveDescription = useCallback(
+    async (endpoint: WebhookEndpoint) => {
+      const description = draftDescription.trim();
+      const ok = await patchEndpoint(endpoint, { description });
+      if (ok) {
+        setEditingId((prev) => (prev === endpoint.id ? null : prev));
+      }
+    },
+    [draftDescription, patchEndpoint],
+  );
+
   const handleDelete = useCallback(async () => {
     if (!walletId || !token || !pendingDelete) return;
     setDeleting(true);
@@ -432,14 +496,73 @@ export default function WalletWebhooksPage() {
                       <code className="break-all font-mono text-sm text-gray-900">
                         {endpoint.url}
                       </code>
-                      <p className="mt-1 text-xs text-gray-500">
-                        Created {formatDate(endpoint.createdAt)}
-                        {typeof endpoint.active === 'boolean'
-                          ? ` · ${endpoint.active ? 'active' : 'inactive'}`
-                          : ''}
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
+                        <span>Created {formatDate(endpoint.createdAt)}</span>
+                        {endpoint.active === false ? (
+                          <span className="rounded-full border border-yellow-300 bg-yellow-50 px-2 py-0.5 font-medium text-yellow-800">
+                            Paused
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-green-300 bg-green-50 px-2 py-0.5 font-medium text-green-700">
+                            Active
+                          </span>
+                        )}
                       </p>
+                      {editingId === endpoint.id ? (
+                        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <input
+                            type="text"
+                            value={draftDescription}
+                            onChange={(e) => setDraftDescription(e.target.value)}
+                            aria-label={`Description for ${endpoint.url}`}
+                            placeholder="Endpoint description"
+                            className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-64"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveDescription(endpoint)}
+                              disabled={Boolean(updatingIds[endpoint.id])}
+                              className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                              {updatingIds[endpoint.id] ? 'Saving…' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              disabled={Boolean(updatingIds[endpoint.id])}
+                              className="rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-1 flex items-center gap-2 text-xs text-gray-600">
+                          <span>{endpoint.description || 'No description'}</span>
+                          <button
+                            type="button"
+                            onClick={() => startEditDescription(endpoint)}
+                            className="font-medium text-blue-600 hover:underline"
+                          >
+                            Edit description
+                          </button>
+                        </p>
+                      )}
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(endpoint)}
+                        disabled={Boolean(updatingIds[endpoint.id])}
+                        className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        {updatingIds[endpoint.id]
+                          ? 'Saving…'
+                          : endpoint.active === false
+                            ? 'Resume'
+                            : 'Pause'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleSendTestEvent(endpoint)}
@@ -467,6 +590,9 @@ export default function WalletWebhooksPage() {
                   </div>
 
                   <div className="mt-3 border-t border-gray-100 pt-3">
+                    {updateErrors[endpoint.id] && (
+                      <p className="mb-2 text-xs text-red-600">{updateErrors[endpoint.id]}</p>
+                    )}
                     {testErrors[endpoint.id] && (
                       <p className="mb-2 text-xs text-red-600">{testErrors[endpoint.id]}</p>
                     )}

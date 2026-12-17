@@ -352,6 +352,28 @@ export async function sendWebhookTestEvent(
   return delivery;
 }
 
+/** Update an endpoint's description and/or active flag. */
+export async function updateWebhook(
+  token: string,
+  walletId: string,
+  webhookId: string,
+  patch: { description?: string; active?: boolean },
+): Promise<Partial<WebhookEndpoint>> {
+  const data = await apiFetch<
+    | WebhookEndpoint
+    | { webhook?: WebhookEndpoint; endpoint?: WebhookEndpoint }
+    | undefined
+  >(path`/v1/wallets/${walletId}/webhooks/${webhookId}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(patch),
+  });
+  if (!data) return patch;
+  if ("webhook" in data && data.webhook) return data.webhook;
+  if ("endpoint" in data && data.endpoint) return data.endpoint;
+  return data as WebhookEndpoint;
+}
+
 /** Delete a webhook endpoint; the backend stops delivering to it. */
 export async function deleteWebhook(
   token: string,
