@@ -181,6 +181,16 @@ export async function apiFetch<T>(
     );
   }
 
+  // The envelope can carry an error status inside a 2xx response; treat it the same way as a
+  // non-2xx failure so callers only ever see one error path.
+  if (typeof body.statusCode === "number" && body.statusCode >= 400) {
+    const message =
+      body.statusCode >= 500
+        ? "Something went wrong on our end. Please try again in a moment."
+        : body.message || `Request failed (${body.statusCode})`;
+    throw new ApiError(message, body.statusCode);
+  }
+
   return body.data;
 }
 
